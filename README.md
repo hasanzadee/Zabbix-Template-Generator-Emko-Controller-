@@ -16,14 +16,7 @@ ICMP availability.
 
 ---
 
-## Files
 
-| File                                  | Purpose                                 |
-|---------------------------------------|-----------------------------------------|
-| `zabbix_template_generator.yaml`      | The importable template                 |
-| `build_generator_template.py`         | Python generator that produces the YAML |
-
----
 
 ## Import
 
@@ -79,21 +72,7 @@ running (`RPM > 100`) so they never fire on a powered-off generator.
 
 ---
 
-## Rebuild from source
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install pysnmp PyYAML
-
-python build_generator_template.py
-```
-
-`zabbix_template_generator.yaml` is regenerated deterministically.
-UUIDs are derived from a namespace + key path so re-imports update
-existing items rather than creating duplicates.
-
----
 
 ## Compatibility
 
