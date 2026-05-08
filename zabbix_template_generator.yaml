@@ -1,0 +1,775 @@
+zabbix_export:
+  version: '7.4'
+  template_groups:
+    - uuid: cc3526d9f13744e08dafb7a5e4809d83
+      name: Templates/Power
+  templates:
+    - uuid: e7743ced8ca14dbdb077c222fe8708d1
+      template: Generator Emko
+      name: Generator Emko
+      description: |
+        Generator monitoring template for Emko-based controllers
+        (vendor enterprise OID .1.3.6.1.4.1.44646.71.20).
+
+        Verified live against an Emko-based generator controller (sysName: emko-webserver).
+        SNMP community macro: {$SNMP_COMMUNITY}.
+
+        Captures all 68 controller parameters under
+        .1.3.6.1.4.1.44646.71.20.1.X.0  plus standard SNMP system
+        items and ICMP availability.
+
+        Triggers were rebuilt from the original template:
+          * proper hysteresis on every threshold
+          * battery high-voltage recovery fixed (was <11)
+          * frequency trigger rewritten (was permanently firing)
+          * low-side alarms (RPM/oil/voltage) gated on
+            engine running (rpm > 100)
+          * "low current" / "low engine temp" alarms removed
+            (were firing whenever the engine was off)
+          * 3-level fuel cascade (info <70 / warning <40 / high <20)
+          * standard ICMP availability item with 5-minute trigger
+      groups:
+        - name: Templates/Power
+      macros:
+        - macro: '{$SNMP_COMMUNITY}'
+          value: 'public'
+          description: 'SNMP v2c community string. Override per host.'
+      items:
+        - uuid: ffdc0597c08049fbb123e812aae2a95c
+          name: 'System: SNMP sysName'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.5.0
+          key: system.snmp.name
+          delay: 5m
+          value_type: CHAR
+        - uuid: 72000292e4804fd791bc193c7f2513f6
+          name: 'System: SNMP sysContact'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.4.0
+          key: system.snmp.contact
+          delay: 5m
+          value_type: CHAR
+        - uuid: 7b115e6aa985494087560efff51ce6f7
+          name: 'System: SNMP sysLocation'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.6.0
+          key: system.snmp.location
+          delay: 5m
+          value_type: CHAR
+        - uuid: 74773a99a693496c8ff309b6e65af180
+          name: 'System: SNMP sysUpTime'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.1.3.0
+          key: system.snmp.uptime
+          delay: 5m
+          units: uptime
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '0.01'
+        - uuid: 21b79937c66b4d568e8ed6a3107fc16f
+          name: 'ICMP ping'
+          type: SIMPLE
+          key: 'icmpping'
+          delay: 1m
+          value_type: UNSIGNED
+          triggers:
+            - uuid: 5cda7beb481942bc8386a5cea94c28ae
+              expression: max(/Generator Emko/icmpping,5m)=0
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/icmpping,5m)=1
+              name: 'Generator: ICMP unreachable for 5m'
+              priority: HIGH
+        - uuid: f26a0b23f3514b7c9e715a87236de09f
+          name: 'ICMP loss'
+          type: SIMPLE
+          key: 'icmppingloss'
+          delay: 1m
+          value_type: FLOAT
+          units: '%'
+        - uuid: a63d4dd22df54d01a8bf04840d12e413
+          name: 'ICMP response time'
+          type: SIMPLE
+          key: 'icmppingsec'
+          delay: 1m
+          value_type: FLOAT
+          units: s
+        - uuid: 07987a0ebf25495cb723f4c4cc18ffbb
+          name: 'Voltage L1-L2'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.1.0
+          key: generator.voltage.l1l2
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+          triggers:
+            - uuid: adccfe9036e24f5ba21b56b3fdf620f9
+              expression: max(/Generator Emko/generator.voltage.l1l2,5m)<361 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.voltage.l1l2,5m)>=370
+              name: 'Generator: low L1-L2 voltage'
+              priority: HIGH
+            - uuid: 7ef82f161d7349e0bd1aca35edf9dbc5
+              expression: min(/Generator Emko/generator.voltage.l1l2,5m)>441
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.voltage.l1l2,5m)<=435
+              name: 'Generator: high L1-L2 voltage'
+              priority: HIGH
+        - uuid: c092574a47a24fbc8f0c7ef6f42a03d4
+          name: 'Voltage L2-L3'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.2.0
+          key: generator.voltage.l2l3
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+          triggers:
+            - uuid: 808cc51eeb664717a2fc60302e7ea66c
+              expression: max(/Generator Emko/generator.voltage.l2l3,5m)<361 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.voltage.l2l3,5m)>=370
+              name: 'Generator: low L2-L3 voltage'
+              priority: HIGH
+            - uuid: 6cc490adee8044739f72a0ceafd1915d
+              expression: min(/Generator Emko/generator.voltage.l2l3,5m)>441
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.voltage.l2l3,5m)<=435
+              name: 'Generator: high L2-L3 voltage'
+              priority: HIGH
+        - uuid: c246964ebc944c8d98d86eb7d1c2d5e0
+          name: 'Voltage L3-L1'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.3.0
+          key: generator.voltage.l3l1
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+          triggers:
+            - uuid: bcf9b3a4e70645699d313715822fefef
+              expression: max(/Generator Emko/generator.voltage.l3l1,5m)<361 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.voltage.l3l1,5m)>=370
+              name: 'Generator: low L3-L1 voltage'
+              priority: HIGH
+            - uuid: 1a99a4cd3bcc4085bdc233ed75e0b637
+              expression: min(/Generator Emko/generator.voltage.l3l1,5m)>441
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.voltage.l3l1,5m)<=435
+              name: 'Generator: high L3-L1 voltage'
+              priority: HIGH
+        - uuid: d3ca28710d584f8cb719fc5bae776dd7
+          name: 'Voltage L1-N'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.4.0
+          key: generator.voltage.l1n
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+          triggers:
+            - uuid: f7a1a177cad5412abcda72b9995b061e
+              expression: max(/Generator Emko/generator.voltage.l1n,5m)<200 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.voltage.l1n,5m)>=210
+              name: 'Generator: low L1-N voltage'
+              priority: AVERAGE
+            - uuid: 99529d4b50d2455f961aa6e6d208aae8
+              expression: min(/Generator Emko/generator.voltage.l1n,5m)>253
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.voltage.l1n,5m)<=248
+              name: 'Generator: high L1-N voltage'
+              priority: AVERAGE
+        - uuid: 0da3f09922ed4fe8b13730c63f54283a
+          name: 'Voltage L2-N'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.5.0
+          key: generator.voltage.l2n
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+          triggers:
+            - uuid: 754e182b80ce4f4194e10bd77079fcdd
+              expression: max(/Generator Emko/generator.voltage.l2n,5m)<200 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.voltage.l2n,5m)>=210
+              name: 'Generator: low L2-N voltage'
+              priority: AVERAGE
+            - uuid: aae0b7c51b624790863ef52fe48c273d
+              expression: min(/Generator Emko/generator.voltage.l2n,5m)>253
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.voltage.l2n,5m)<=248
+              name: 'Generator: high L2-N voltage'
+              priority: AVERAGE
+        - uuid: 2bb5ea08b585448b9a17340c0bf6c6df
+          name: 'Voltage L3-N'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.6.0
+          key: generator.voltage.l3n
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+          triggers:
+            - uuid: df6df8a969834c1684442c3474404973
+              expression: max(/Generator Emko/generator.voltage.l3n,5m)<200 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.voltage.l3n,5m)>=210
+              name: 'Generator: low L3-N voltage'
+              priority: AVERAGE
+            - uuid: a2823e387eb14a5b9da82490d880d7c9
+              expression: min(/Generator Emko/generator.voltage.l3n,5m)>253
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.voltage.l3n,5m)<=248
+              name: 'Generator: high L3-N voltage'
+              priority: AVERAGE
+        - uuid: 9d58695d5d0d47369d6d2d13807da24a
+          name: 'Frequency'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.7.0
+          key: generator.frequency
+          delay: 30s
+          value_type: FLOAT
+          units: 'Hz'
+          triggers:
+            - uuid: 4297043137de4a85b93c3e998bc9363b
+              expression: min(/Generator Emko/generator.frequency,5m)<48 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.frequency,5m)>=48.5
+              name: 'Generator: output frequency below 48 Hz'
+              priority: AVERAGE
+            - uuid: f71f69ab060645ea8e57a8aec8e75422
+              expression: min(/Generator Emko/generator.frequency,5m)>52 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.frequency,5m)<=51.5
+              name: 'Generator: output frequency above 52 Hz'
+              priority: AVERAGE
+        - uuid: 7b06b07d9846439ab8b45eee05315730
+          name: 'Active power L1'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.8.0
+          key: generator.power.active.l1
+          delay: 30s
+          value_type: FLOAT
+          units: 'kW'
+        - uuid: eb17ebcb2f9f46898e8e77ff4d9209f4
+          name: 'Active power L2'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.9.0
+          key: generator.power.active.l2
+          delay: 30s
+          value_type: FLOAT
+          units: 'kW'
+        - uuid: a145e39b5b274f77a38d2a4bcb868282
+          name: 'Active power L3'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.10.0
+          key: generator.power.active.l3
+          delay: 30s
+          value_type: FLOAT
+          units: 'kW'
+        - uuid: c6cbeb2579b142cd87b9c5b33c45f4cf
+          name: 'Active power total'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.11.0
+          key: generator.power.active.total
+          delay: 30s
+          value_type: FLOAT
+          units: 'kW'
+        - uuid: 3ededbe77b034dc680034c876b42a8f3
+          name: 'Reactive power total'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.12.0
+          key: generator.power.reactive
+          delay: 30s
+          value_type: FLOAT
+          units: 'kvar'
+        - uuid: d1e3b5c11fa74512853e8572892c0aeb
+          name: 'Apparent power total'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.13.0
+          key: generator.power.apparent
+          delay: 30s
+          value_type: FLOAT
+          units: 'kVA'
+        - uuid: 43b1470a2f584ace905b3ecc6632ff55
+          name: 'Power factor'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.14.0
+          key: generator.power.factor
+          delay: 30s
+          value_type: FLOAT
+        - uuid: 829c6690d9a24de5b6f0bac86461ab47
+          name: 'Engine RPM'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.15.0
+          key: generator.engine.rpm
+          delay: 30s
+          value_type: FLOAT
+          units: 'RPM'
+          triggers:
+            - uuid: e5fe3797858646408b43eab21456aaf2
+              expression: min(/Generator Emko/generator.engine.rpm,5m)<1260 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.engine.rpm,5m)>=1300
+              name: 'Generator: engine RPM too low while running'
+              priority: WARNING
+            - uuid: fb01c62dc56a4a8782c9c03898768aae
+              expression: min(/Generator Emko/generator.engine.rpm,5m)>1800
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.engine.rpm,5m)<=1750
+              name: 'Generator: engine RPM too high'
+              priority: WARNING
+        - uuid: 7db0ccbc023244a4a7d988ce66e6b71b
+          name: 'Engine load'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.16.0
+          key: generator.engine.load
+          delay: 30s
+          value_type: FLOAT
+          units: '%'
+        - uuid: 1c3116297e024464bf41af6990f19791
+          name: 'Engine status code'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.17.0
+          key: generator.engine.status
+          delay: 30s
+          value_type: UNSIGNED
+        - uuid: 64aec3c7287649d1b973c23ab2563d0e
+          name: 'Engine RPM raw / counter'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.18.0
+          key: generator.param.18
+          delay: 30s
+          value_type: FLOAT
+        - uuid: cc6f72ce6c694d3a9dcafe17c443fdc6
+          name: 'Running time (HH:MM)'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.19.0
+          key: generator.running.time
+          delay: 30s
+          value_type: CHAR
+        - uuid: a181515b5f314908bdc15fb29415c11b
+          name: 'Controller date'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.20.0
+          key: generator.controller.date
+          delay: 30s
+          value_type: CHAR
+        - uuid: 6b81b22b5fbc4eedbd44eff0464d7665
+          name: 'Controller time'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.21.0
+          key: generator.controller.time
+          delay: 30s
+          value_type: CHAR
+        - uuid: 9e0aa1c6d11347f49398ec43e7812585
+          name: 'Mains voltage L1-L2'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.22.0
+          key: generator.mains.voltage.l1l2
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+        - uuid: 1a34c24a8a6f4cbab5ee942d8393af75
+          name: 'Mains voltage L2-L3'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.23.0
+          key: generator.mains.voltage.l2l3
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+        - uuid: d71dfa2c0d2441efa93e90b9e1055807
+          name: 'Battery voltage'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.24.0
+          key: generator.battery.voltage
+          delay: 30s
+          value_type: FLOAT
+          units: 'V'
+          triggers:
+            - uuid: ced1df9cb8b641f0925a4d97a4a04c93
+              expression: max(/Generator Emko/generator.battery.voltage,5m)<11
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.battery.voltage,5m)>=11.5
+              name: 'Generator: low battery voltage'
+              priority: WARNING
+            - uuid: 131a9d48acac4a8594cf74ffee2a864f
+              expression: min(/Generator Emko/generator.battery.voltage,5m)>16.5
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.battery.voltage,5m)<=16
+              name: 'Generator: high battery voltage'
+              priority: WARNING
+        - uuid: 32ad3a7799e44638adb45f0284e136c0
+          name: 'Coolant temperature'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.25.0
+          key: generator.coolant.temp
+          delay: 30s
+          value_type: FLOAT
+          units: '°C'
+        - uuid: de6d645b32f34e168109c2214e90ca23
+          name: 'Oil pressure'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.26.0
+          key: generator.oil.pressure
+          delay: 30s
+          value_type: FLOAT
+          units: 'bar'
+          triggers:
+            - uuid: 594dda0b2961491b861fb72911fdacce
+              expression: max(/Generator Emko/generator.oil.pressure,2m)<3 and last(/Generator Emko/generator.engine.rpm)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.oil.pressure,2m)>=3.5
+              name: 'Generator: low oil pressure while running'
+              priority: HIGH
+        - uuid: bce8dacda96a48679ae936efa4b2c0f2
+          name: 'Engine temperature'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.27.0
+          key: generator.engine.temperature
+          delay: 30s
+          value_type: FLOAT
+          units: '°C'
+          triggers:
+            - uuid: 1507f188d15e45f2b365d3884a77adb5
+              expression: min(/Generator Emko/generator.engine.temperature,5m)>100
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.engine.temperature,5m)<=95
+              name: 'Generator: high engine temperature'
+              priority: HIGH
+            - uuid: b269e7303a19459991f57b7d31862777
+              expression: min(/Generator Emko/generator.engine.temperature,5m)>110
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.engine.temperature,5m)<=105
+              name: 'Generator: critical engine temperature'
+              priority: DISASTER
+        - uuid: 0e759fdfd01e420889336fe853ac2a4d
+          name: 'Fuel level'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.28.0
+          key: generator.fuel.level
+          delay: 30s
+          value_type: FLOAT
+          units: '%'
+          triggers:
+            - uuid: b4800817fb2e4f0eac96c40e55b99eb9
+              expression: max(/Generator Emko/generator.fuel.level,5m)<70
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.fuel.level,5m)>=75
+              name: 'Generator: fuel level low (<70%)'
+              priority: INFO
+            - uuid: 548976df124e46b485e2ffefd8e7ba1c
+              expression: max(/Generator Emko/generator.fuel.level,5m)<40
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.fuel.level,5m)>=45
+              name: 'Generator: fuel level medium-low (<40%)'
+              priority: WARNING
+            - uuid: 743e44579f574cd589fcddbaf19be440
+              expression: max(/Generator Emko/generator.fuel.level,5m)<20
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: min(/Generator Emko/generator.fuel.level,5m)>=25
+              name: 'Generator: fuel level critical (<20%)'
+              priority: HIGH
+        - uuid: d1bca6a516ab4024bf262fe0cbb8d8e7
+          name: 'Last alarm text'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.29.0
+          key: generator.alarm.last.text
+          delay: 30s
+          value_type: CHAR
+        - uuid: 22fb04c2c7dc4c048a3a661f8beac2a3
+          name: 'Current L1'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.30.0
+          key: generator.current.l1
+          delay: 30s
+          value_type: FLOAT
+          units: 'A'
+          triggers:
+            - uuid: 7f9a816a4bbc4af29ba0e99e638542de
+              expression: min(/Generator Emko/generator.current.l1,5m)>250
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.current.l1,5m)<=230
+              name: 'Generator: high current L1'
+              priority: HIGH
+        - uuid: a381d02b9ec24fc092345804ad93d143
+          name: 'Current L2'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.31.0
+          key: generator.current.l2
+          delay: 30s
+          value_type: FLOAT
+          units: 'A'
+          triggers:
+            - uuid: d63396349dd541c181799925b934096d
+              expression: min(/Generator Emko/generator.current.l2,5m)>250
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.current.l2,5m)<=230
+              name: 'Generator: high current L2'
+              priority: HIGH
+        - uuid: c0bb6d93f6c845f3b18abe72e002c545
+          name: 'Current L3'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.32.0
+          key: generator.current.l3
+          delay: 30s
+          value_type: FLOAT
+          units: 'A'
+          triggers:
+            - uuid: e0a10a46fa074891af8cb57651b51676
+              expression: min(/Generator Emko/generator.current.l3,5m)>250
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: max(/Generator Emko/generator.current.l3,5m)<=230
+              name: 'Generator: high current L3'
+              priority: HIGH
+        - uuid: 3259f05f91dd4db89204c1de9842b3c3
+          name: 'Oil pressure unit label'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.33.0
+          key: generator.label.oilpressure
+          delay: 30s
+          value_type: CHAR
+        - uuid: d7f2db388240411bbe1a801379c08574
+          name: 'Oil pressure color (hex)'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.34.0
+          key: generator.color.oilpressure
+          delay: 30s
+          value_type: CHAR
+        - uuid: 9aa3b4ec8a5f458da1a39d8f5396cab6
+          name: 'Fuel level unit label'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.35.0
+          key: generator.label.fuel
+          delay: 30s
+          value_type: CHAR
+        - uuid: ea4f17fcf7614d39b48abf90a7c8f374
+          name: 'Fuel level color (hex)'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.36.0
+          key: generator.color.fuel
+          delay: 30s
+          value_type: CHAR
+        - uuid: e7480c4d1ec740e290304f0766ba9d90
+          name: 'Reserved label 37'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.37.0
+          key: generator.label.37
+          delay: 30s
+          value_type: CHAR
+        - uuid: d76b96eec01c4a66a574a6a396ff515a
+          name: 'Reserved label 38'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.38.0
+          key: generator.label.38
+          delay: 30s
+          value_type: CHAR
+        - uuid: d6b986a469b649ce9efda0256ff3d872
+          name: 'Reserved label 39'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.39.0
+          key: generator.label.39
+          delay: 30s
+          value_type: CHAR
+        - uuid: b8ea6f91ed714da8b54f671887d3e59f
+          name: 'Reserved label 40'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.40.0
+          key: generator.label.40
+          delay: 30s
+          value_type: CHAR
+        - uuid: bb8beab6f84445fca054213a05424b86
+          name: 'Reserved label 41'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.41.0
+          key: generator.label.41
+          delay: 30s
+          value_type: CHAR
+        - uuid: f115be9e73434f428f6dc4b65e80147c
+          name: 'Reserved label 42'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.42.0
+          key: generator.label.42
+          delay: 30s
+          value_type: CHAR
+        - uuid: 0108f087644c47a7afca20bcf8cce55c
+          name: 'Reserved label 43'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.43.0
+          key: generator.label.43
+          delay: 30s
+          value_type: CHAR
+        - uuid: 8eaf485866e64b73a9c260db86d5dd64
+          name: 'Reserved label 44'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.44.0
+          key: generator.label.44
+          delay: 30s
+          value_type: CHAR
+        - uuid: cdd705ce0cb642f1a828de9000e5fa6d
+          name: 'Reserved label 45'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.45.0
+          key: generator.label.45
+          delay: 30s
+          value_type: CHAR
+        - uuid: dca6a0540a554fab979423ed4a429dc2
+          name: 'Reserved label 46'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.46.0
+          key: generator.label.46
+          delay: 30s
+          value_type: CHAR
+        - uuid: 193f6112f5ba49e09a9c023ad05a9bc7
+          name: 'Reserved label 47'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.47.0
+          key: generator.label.47
+          delay: 30s
+          value_type: CHAR
+        - uuid: a2a99bb5f4734e10a92eb20ec2740dd9
+          name: 'Reserved label 48'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.48.0
+          key: generator.label.48
+          delay: 30s
+          value_type: CHAR
+        - uuid: 27237d9e902c4052b9fc01aa5da24a8a
+          name: 'Analog input 1 label'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.49.0
+          key: generator.ain1.label
+          delay: 30s
+          value_type: CHAR
+        - uuid: ad6d4e201401474f8f4f39fdea3961fc
+          name: 'Configuration profile name'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.50.0
+          key: generator.config.profile
+          delay: 30s
+          value_type: CHAR
+        - uuid: 464e4d205ad143f1bd154e740d7d39ac
+          name: 'Battery charging current'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.51.0
+          key: generator.battery.current
+          delay: 30s
+          value_type: FLOAT
+          units: 'A'
+        - uuid: 3139a69f7b35452a9513a869ac787270
+          name: 'Spare parameter 52'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.52.0
+          key: generator.param.52
+          delay: 30s
+          value_type: FLOAT
+        - uuid: 995ef04f35e248e1984285cbde03f1fc
+          name: 'Spare parameter 53'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.53.0
+          key: generator.param.53
+          delay: 30s
+          value_type: FLOAT
+        - uuid: 052f2e7049a140e7b2ddb4b2e6b605f9
+          name: 'Spare parameter 54'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.54.0
+          key: generator.param.54
+          delay: 30s
+          value_type: FLOAT
+        - uuid: 630e2455ed5a4b51b1635827813594ee
+          name: 'Controller mode (e.g. TRANSAMF)'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.55.0
+          key: generator.controller.mode
+          delay: 30s
+          value_type: CHAR
+        - uuid: a1e5047cc0154a2d878f6481c96b7fdd
+          name: 'Status flag 56'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.56.0
+          key: generator.flag.56
+          delay: 30s
+          value_type: CHAR
+        - uuid: 113b7d882cb7411eb3e33a176fd0b778
+          name: 'Status flag 57'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.57.0
+          key: generator.flag.57
+          delay: 30s
+          value_type: CHAR
+        - uuid: 2d7322e0672f4cd5ab80368546d22eb1
+          name: 'Status flag 58'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.58.0
+          key: generator.flag.58
+          delay: 30s
+          value_type: CHAR
+        - uuid: b1e623e9b053447ba9ea006fdfc85e35
+          name: 'Status flag 59'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.59.0
+          key: generator.flag.59
+          delay: 30s
+          value_type: CHAR
+        - uuid: 3b555f2fc45740cbb26392abd1f1eef8
+          name: 'Status flag 60'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.60.0
+          key: generator.flag.60
+          delay: 30s
+          value_type: CHAR
+        - uuid: d23577c60f224f66a477c24af1357666
+          name: 'Status flag 61'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.61.0
+          key: generator.flag.61
+          delay: 30s
+          value_type: CHAR
+        - uuid: 287d201f9eb347e4afdb57a37153ee6a
+          name: 'Status flag 62'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.62.0
+          key: generator.flag.62
+          delay: 30s
+          value_type: CHAR
+        - uuid: 14c90b702f7041fa90175cb759636620
+          name: 'Status flag 63'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.63.0
+          key: generator.flag.63
+          delay: 30s
+          value_type: CHAR
+        - uuid: bfb75d0b53d84201941c3177355e9792
+          name: 'Status flag 64'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.64.0
+          key: generator.flag.64
+          delay: 30s
+          value_type: CHAR
+        - uuid: 7951f5011b764256aefcd3af43e027fb
+          name: 'Status flag 65'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.65.0
+          key: generator.flag.65
+          delay: 30s
+          value_type: CHAR
+        - uuid: 53c2ae804b55471694f32fc10d9dbbc2
+          name: 'Status flag 66'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.66.0
+          key: generator.flag.66
+          delay: 30s
+          value_type: CHAR
+        - uuid: 9a342bc758864a08a56a700bfac63d13
+          name: 'Status flag 67'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.67.0
+          key: generator.flag.67
+          delay: 30s
+          value_type: CHAR
+        - uuid: f7d54825a7884d3b812fc37ad8fe46f5
+          name: 'Status flag 68'
+          type: SNMP_AGENT
+          snmp_oid: .1.3.6.1.4.1.44646.71.20.1.68.0
+          key: generator.flag.68
+          delay: 30s
+          value_type: CHAR
